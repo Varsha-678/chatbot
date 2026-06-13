@@ -181,10 +181,10 @@ export default function App() {
         </div>
         {showSettings && (
           <div className="settings-panel">
-            <label>Anthropic API Key</label>
+            <label>Google Gemini API Key</label>
             <input
               type="password"
-              placeholder="sk-ant-..."
+              placeholder="AIza..."
               value={apiKey}
               onChange={(e) => {
                 setApiKey(e.target.value);
@@ -192,8 +192,9 @@ export default function App() {
               }}
             />
             <p className="settings-hint">
-              Stored only in your browser (localStorage). Required for real
-              AI replies; otherwise a demo echo response is used.
+              Get a free key at aistudio.google.com/apikey. Stored only in
+              your browser (localStorage). Required for real AI replies;
+              otherwise a demo echo response is used.
             </p>
           </div>
         )}
@@ -247,30 +248,26 @@ export default function App() {
   );
 }
 
-// Calls the Anthropic API directly if an API key is provided.
-// NOTE: Calling the Anthropic API directly from a browser will hit CORS
-// restrictions in production. For a real deployment, route this through
-// your own backend proxy that holds the API key server-side.
+// Calls the Google Gemini API directly if an API key is provided.
 async function getAssistantReply(history, apiKey) {
   if (!apiKey) {
     const lastUser = history[history.length - 1]?.content || "";
     return `(Demo mode — no API key set) You said: "${lastUser}"`;
   }
 
-  const response = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-api-key": apiKey,
-      "anthropic-version": "2023-06-01",
-      "anthropic-dangerous-direct-browser-access": "true",
-    },
-    body: JSON.stringify({
-      model: "claude-sonnet-4-6",
-      max_tokens: 1024,
-      messages: history,
-    }),
-  });
+  const contents = history.map((m) => ({
+    role: m.role === "assistant" ? "model" : "user",
+    parts: [{ text: m.content }],
+  }));
+
+  const response = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ contents }),
+    }
+  );
 
   if (!response.ok) {
     const text = await response.text();
@@ -278,6 +275,7 @@ async function getAssistantReply(history, apiKey) {
   }
 
   const data = await response.json();
-  const textBlock = data.content?.find((b) => b.type === "text");
-  return textBlock?.text || "(no response)";
+  return (
+    data?.candidates?.[0]?.content?.parts?.[0]?.text || "(no response)"
+  );
 }
